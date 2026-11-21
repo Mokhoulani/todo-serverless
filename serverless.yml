@@ -1,0 +1,80 @@
+service: todo-app
+
+frameworkVersion: "4"
+
+provider:
+  name: aws
+  runtime: nodejs22.x
+  region: eu-north-1
+  stage: dev
+  environment:
+    TODOS_TABLE: ${self:service}-${sls:stage}-todos
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:PutItem
+            - dynamodb:GetItem
+            - dynamodb:UpdateItem
+            - dynamodb:DeleteItem
+            - dynamodb:Scan
+          Resource:
+            Fn::GetAtt: [TodosTable, Arn]
+
+functions:
+  hello:
+    handler: hello.hello
+    events:
+      - http:
+          path: hello
+          method: get
+
+  createTodo:
+    handler: todos.create
+    events:
+      - http:
+          path: todos
+          method: post
+
+  listTodos:
+    handler: todos.list
+    events:
+      - http:
+          path: todos
+          method: get
+
+  getTodo:
+    handler: todos.get
+    events:
+      - http:
+          path: todos/{id}
+          method: get
+
+  updateTodo:
+    handler: todos.update
+    events:
+      - http:
+          path: todos/{id}
+          method: put
+
+  deleteTodo:
+    handler: todos.remove
+    events:
+      - http:
+          path: todos/{id}
+          method: delete
+
+resources:
+  Resources:
+    TodosTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:service}-${sls:stage}-todos
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: id
+            AttributeType: S
+        KeySchema:
+          - AttributeName: id
+            KeyType: HASH

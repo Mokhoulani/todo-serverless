@@ -1,0 +1,46 @@
+@baseUrl = https://8g1x2goikg.execute-api.eu-north-1.amazonaws.com/dev
+
+### 1. Hello
+GET {{baseUrl}}/hello
+Accept: application/json
+
+###
+# @name createTodo
+POST {{baseUrl}}/todos
+Content-Type: application/json
+
+{
+  "title": "Buy milk"
+}
+
+### 3. List all todos
+GET {{baseUrl}}/todos
+Accept: application/json
+
+### 4. Get one todo (uses the id from createTodo)
+GET {{baseUrl}}/todos/{{createTodo.response.body.$.id}}
+Accept: application/json
+
+### 5. Update the todo
+PUT {{baseUrl}}/todos/{{createTodo.response.body.$.id}}
+Content-Type: application/json
+
+{
+  "title": "Buy milk",
+  "done": true
+}
+
+### 6. Delete the todo
+DELETE {{baseUrl}}/todos/{{createTodo.response.body.$.id}}
+
+### 7. Confirm it's gone (expect 404)
+GET {{baseUrl}}/todos/{{createTodo.response.body.$.id}}
+Accept: application/json
+
+### 8. Invalid create (expect 400)
+POST {{baseUrl}}/todos
+Content-Type: application/json
+
+{
+  "title": ""
+}
