@@ -1,46 +1,87 @@
-@baseUrl = https://8g1x2goikg.execute-api.eu-north-1.amazonaws.com/dev
-
-### 1. Hello
-GET {{baseUrl}}/hello
+@baseUrl = https://lsizyokc1k.execute-api.eu-north-1.amazonaws.com/dev
+@token =eyJraWQiOiJiVGhLdjdTR0JWV2RtZHdRQ3JadTF6bHRqMld5aTlEZ1BvT1FMd3dZQlc0PSIsImFsZyI6IlJTMjU2In0.eyJzdWIiOiIxMGVjZDlmYy0yMGIxLTcwOTAtOTRkZC0wMDE3ZjQ3MzliODkiLCJlbWFpbF92ZXJpZmllZCI6ZmFsc2UsImFtciI6WyJwd2QiXSwiaXNzIjoiaHR0cHM6Ly9jb2duaXRvLWlkcC5ldS1ub3J0aC0xLmFtYXpvbmF3cy5jb20vZXUtbm9ydGgtMV93ZDFjM1d4REYiLCJjb2duaXRvOnVzZXJuYW1lIjoiMTBlY2Q5ZmMtMjBiMS03MDkwLTk0ZGQtMDAxN2Y0NzM5Yjg5Iiwib3JpZ2luX2p0aSI6ImM0M2U4OTFlLWQwN2YtNGUzYy1hYWY3LWU2NDhhYzA1MjU2YSIsImF1ZCI6IjExdmxodXBpZmJ2c2YzZGpzYjkxNGxmcGZsIiwiYWNyIjoidXJuOmNvZ25pdG86bG9hOjEiLCJldmVudF9pZCI6Ijg3YzNmODlmLWY2YzYtNGM4Mi04ZDI4LTFhYzJlNDhhYWUwMSIsInRva2VuX3VzZSI6ImlkIiwiYXV0aF90aW1lIjoxNzk1NDY1NDU1LCJleHAiOjE3OTU0NjkwNTUsImlhdCI6MTc5NTQ2NTQ1NSwianRpIjoiOWJhOWExZGEtMGRlMC00NmNlLTg5NDgtYWRjY2M1ZmFlYjVhIiwiZW1haWwiOiJhbGljZUBleGFtcGxlLmNvbSJ9.h4okED0t4KpqONFErAM37YETSStDPOJwkZg8LjGoEaPhg-uEpLLgD-yHv9K5CN8fv3FNeN6dim347LqjyFbGqe7mS-jv252vZQnbghWQSQkXoIIn_nSJaqUUZcmdOHNbXJ3lpC_2K9GG4tSt0AniyZEBVp_MOPz6P7id4pd3CuiVelOvf3gyXeToOVp3U-bnmhxUFzSfIhFFz3YqA0wJPg6IzIdfRAclNkNY5Z1DLfjyIP50HGZM48kw4Nk-vZEhHUylrWngkHVIl5nx95jUUxLjLpnbm89ZWeX0wB-S2NUkqVp_oCOcU7XulUFK98PexReeLROfkKEyDhGCfLpZsg
 Accept: application/json
 
 ###
-# @name createTodo
-POST {{baseUrl}}/todos
-Content-Type: application/json
-
-{
-  "title": "Buy milk"
-}
-
-### 3. List all todos
+### 2. Unauthenticated request (expect 401)
 GET {{baseUrl}}/todos
 Accept: application/json
 
-### 4. Get one todo (uses the id from createTodo)
+###
+### 3. Create a todo (requires Cognito ID token)
+# @name createTodo
+POST {{baseUrl}}/todos
+Content-Type: application/json
+Authorization: {{token}}
+
+{
+  "title": "Buy bread"
+}
+
+###
+### 4. Create another todo to demonstrate pagination
+# @name createSecondTodo
+POST {{baseUrl}}/todos
+Content-Type: application/json
+Authorization: {{token}}
+
+{
+  "title": "Walk the dog"
+}
+
+###
+### 5. List the first page
+# @name firstPage
+GET {{baseUrl}}/todos?limit=1
+Accept: application/json
+Authorization: {{token}}
+
+###
+### 6. Get the next page (uses nextToken from firstPage)
+GET {{baseUrl}}/todos?limit=1&nextToken={{firstPage.response.body.$.nextToken}}
+Accept: application/json
+Authorization: {{token}}
+
+###
+### 7. Get one todo (uses the id from createTodo)
 GET {{baseUrl}}/todos/{{createTodo.response.body.$.id}}
 Accept: application/json
+Authorization: {{token}}
 
-### 5. Update the todo
+###
+### 8. Update the todo
 PUT {{baseUrl}}/todos/{{createTodo.response.body.$.id}}
 Content-Type: application/json
+Authorization: {{token}}
 
 {
   "title": "Buy milk",
   "done": true
 }
 
-### 6. Delete the todo
+###
+### 9. Delete the todo
 DELETE {{baseUrl}}/todos/{{createTodo.response.body.$.id}}
+Authorization: {{token}}
 
-### 7. Confirm it's gone (expect 404)
+###
+### 10. Confirm it's gone (expect 404)
 GET {{baseUrl}}/todos/{{createTodo.response.body.$.id}}
 Accept: application/json
+Authorization: {{token}}
 
-### 8. Invalid create (expect 400)
+###
+### 11. Invalid create (expect 400)
 POST {{baseUrl}}/todos
 Content-Type: application/json
+Authorization: {{token}}
 
 {
   "title": ""
 }
+
+###
+### 12. Invalid pagination limit (expect 400)
+GET {{baseUrl}}/todos?limit=101
+Accept: application/json
+Authorization: {{token}}

@@ -9,22 +9,13 @@ provider:
   stage: dev
   environment:
     TODOS_TABLE: ${self:service}-${sls:stage}-todos
-  iam:
-    role:
-      statements:
-        - Effect: Allow
-          Action:
-            - dynamodb:PutItem
-            - dynamodb:GetItem
-            - dynamodb:UpdateItem
-            - dynamodb:DeleteItem
-            - dynamodb:Scan
-          Resource:
-            Fn::GetAtt: [TodosTable, Arn]
+    TODO_EVENT_BUS: default
 
 functions:
   hello:
     handler: hello.hello
+    role:
+      Fn::GetAtt: [HelloLambdaRole, Arn]
     events:
       - http:
           path: hello
@@ -32,38 +23,84 @@ functions:
 
   createTodo:
     handler: todos.create
+    role:
+      Fn::GetAtt: [TodosApiLambdaRole, Arn]
     events:
       - http:
           path: todos
           method: post
+          authorizer:
+            name: cognitoAuthorizer
+            type: COGNITO_USER_POOLS
+            arn:
+              Fn::GetAtt: [UserPool, Arn]
 
   listTodos:
     handler: todos.list
+    role:
+      Fn::GetAtt: [TodosApiLambdaRole, Arn]
     events:
       - http:
           path: todos
           method: get
+          authorizer:
+            name: cognitoAuthorizer
+            type: COGNITO_USER_POOLS
+            arn:
+              Fn::GetAtt: [UserPool, Arn]
 
   getTodo:
     handler: todos.get
+    role:
+      Fn::GetAtt: [TodosApiLambdaRole, Arn]
     events:
       - http:
           path: todos/{id}
           method: get
+          authorizer:
+            name: cognitoAuthorizer
+            type: COGNITO_USER_POOLS
+            arn:
+              Fn::GetAtt: [UserPool, Arn]
 
   updateTodo:
     handler: todos.update
+    role:
+      Fn::GetAtt: [TodosApiLambdaRole, Arn]
     events:
       - http:
           path: todos/{id}
           method: put
+          authorizer:
+            name: cognitoAuthorizer
+            type: COGNITO_USER_POOLS
+            arn:
+              Fn::GetAtt: [UserPool, Arn]
 
   deleteTodo:
     handler: todos.remove
+    role:
+      Fn::GetAtt: [TodosApiLambdaRole, Arn]
     events:
       - http:
           path: todos/{id}
           method: delete
+          authorizer:
+            name: cognitoAuthorizer
+            type: COGNITO_USER_POOLS
+            arn:
+              Fn::GetAtt: [UserPool, Arn]
+
+  logTodoEvent:
+    handler: events.logTodoEvent
+    role:
+      Fn::GetAtt: [TodoEventLoggerRole, Arn]
+    events:
+      - eventBridge:
+          eventBus: default
+          pattern:
+            source:
+              - todo.app
 
 resources:
   Resources:
@@ -73,8 +110,106 @@ resources:
         TableName: ${self:service}-${sls:stage}-todos
         BillingMode: PAY_PER_REQUEST
         AttributeDefinitions:
+          - AttributeName: userId
+            AttributeType: S
           - AttributeName: id
             AttributeType: S
         KeySchema:
-          - AttributeName: id
+          - AttributeName: userId
             KeyType: HASH
+          - AttributeName: id
+            KeyType: RANGE
+
+    UserPool:
+      Type: AWS::Cognito::UserPool
+      Properties:
+        UserPoolName: ${self:service}-${sls:stage}-users
+        UsernameAttributes:
+          - email
+        AutoVerifiedAttributes:
+          - email
+        Policies:
+          PasswordPolicy:
+            MinimumLength: 8
+            RequireLowercase: true
+            RequireUppercase: true
+            RequireNumbers: true
+            RequireSymbols: false
+
+    UserPoolClient:
+      Type: AWS::Cognito::UserPoolClient
+      Properties:
+        UserPoolId:
+          Ref: UserPool
+        ClientName: ${self:service}-${sls:stage}-client
+        GenerateSecret: false
+        PreventUserExistenceErrors: ENABLED
+        ExplicitAuthFlows:
+          - ALLOW_USER_PASSWORD_AUTH
+          - ALLOW_REFRESH_TOKEN_AUTH
+
+    HelloLambdaRole:
+      Type: AWS::IAM::Role
+      Properties:
+        AssumeRolePolicyDocument:
+          Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Principal:
+                Service: lambda.amazonaws.com
+              Action: sts:AssumeRole
+        ManagedPolicyArns:
+          - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+
+    TodosApiLambdaRole:
+      Type: AWS::IAM::Role
+      Properties:
+        AssumeRolePolicyDocument:
+          Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Principal:
+                Service: lambda.amazonaws.com
+              Action: sts:AssumeRole
+        ManagedPolicyArns:
+          - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+        Policies:
+          - PolicyName: TodosTableAndEvents
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - Effect: Allow
+                  Action:
+                    - dynamodb:PutItem
+                    - dynamodb:GetItem
+                    - dynamodb:UpdateItem
+                    - dynamodb:DeleteItem
+                    - dynamodb:Query
+                  Resource:
+                    Fn::GetAtt: [TodosTable, Arn]
+                - Effect: Allow
+                  Action:
+                    - events:PutEvents
+                  Resource:
+                    Fn::Sub: arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:event-bus/default
+
+    TodoEventLoggerRole:
+      Type: AWS::IAM::Role
+      Properties:
+        AssumeRolePolicyDocument:
+          Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Principal:
+                Service: lambda.amazonaws.com
+              Action: sts:AssumeRole
+        ManagedPolicyArns:
+          - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+
+  Outputs:
+    UserPoolId:
+      Value:
+        Ref: UserPool
+    UserPoolClientId:
+      Value:
+        Ref: UserPoolClient
